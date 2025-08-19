@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
-const db = require('../db'); // path to your db.js
+const db = require('../db'); 
 
 // Register route
 router.post('/register', async (req, res) => {

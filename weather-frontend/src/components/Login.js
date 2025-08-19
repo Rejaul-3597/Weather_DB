@@ -8,8 +8,7 @@ function Login({ onLogin }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-
-    // You'll later send this data to backend
+    
     console.log('Logging in with:', { email, password });
 
     // Trigger login action

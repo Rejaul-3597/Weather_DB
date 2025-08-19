@@ -15,7 +15,7 @@ function Register() {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // Just logging now – you'll connect to backend later
+    
     console.log('Register data:', form);
   };
 
