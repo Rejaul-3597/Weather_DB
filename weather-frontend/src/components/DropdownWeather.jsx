@@ -1,51 +1,54 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
+import axios from "axios";
 
 const DropdownWeather = () => {
-  const [city, setCity] = useState('');
-  const [country, setCountry] = useState('');
+  const [city, setCity] = useState("");
+  const [country, setCountry] = useState(""); // use 2-letter codes
   const [weather, setWeather] = useState(null);
+  const [err, setErr] = useState("");
 
   const handleFetchWeather = async () => {
     if (!city || !country) return;
-
     try {
-      const res = await fetch('http://localhost:5001/weather', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ city, country }),
-      });
-
-      const data = await res.json();
-      setWeather(data);
-    } catch (err) {
-      console.error('Backend fetch failed:', err);
+      setErr(""); setWeather(null);
+      const res = await axios.post("/api/weather", { city, country });
+      setWeather(res.data);
+    } catch (e) {
+      setErr(e.response?.data?.error || e.message);
     }
   };
 
   return (
     <div>
-      <select value={country} onChange={(e) => setCountry(e.target.value)}>
-        <option value="">Select Country</option>
-        <option value="Bangladesh">Bangladesh</option>
-        <option value="India">India</option>
-        <option value="USA">USA</option>
-        <option value="Japan">Japan</option>
-        <option value="UK">UK</option>
-      </select>
+      <h4>Weather by country/city</h4>
+      <div style={{ display: "flex", gap: 8 }}>
+        <select value={country} onChange={(e) => setCountry(e.target.value)}>
+          <option value="">Select Country</option>
+          <option value="bd">Bangladesh</option>
+          <option value="in">India</option>
+          <option value="us">USA</option>
+          <option value="jp">Japan</option>
+          <option value="uk">UK</option>
+        </select>
 
-      <input
-        value={city}
-        onChange={(e) => setCity(e.target.value)}
-        placeholder="Enter city"
-      />
+        <input
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+          placeholder="Enter city"
+        />
 
-      <button onClick={handleFetchWeather}>Get Weather</button>
+        <button onClick={handleFetchWeather}>Get Weather</button>
+      </div>
+
+      {err && <p style={{ color: "red" }}>{err}</p>}
 
       {weather && (
-        <div>
-          <h3>Weather in {weather.city}, {weather.country}</h3>
-          <p>🌡 Temp: {weather.temp} °C</p>
-          <p>🌤 Condition: {weather.condition}</p>
+        <div style={{ marginTop: 8 }}>
+          <strong>
+            {weather.city}{weather.country ? ` (${weather.country})` : ""}
+          </strong>
+          <div>Temp: {Math.round(weather.temp)} °C</div>
+          <div>Condition: {weather.condition}</div>
         </div>
       )}
     </div>

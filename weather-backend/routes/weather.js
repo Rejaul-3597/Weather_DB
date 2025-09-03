@@ -1,43 +1,113 @@
-const express = require('express');
+// routes/weather.js
+const express = require("express");
+const fetch = globalThis.fetch; // use Node's built-in fetch
+
 const router = express.Router();
-const axios = require('axios');
-const db = require('../db');
 
-require('dotenv').config();
-const API_KEY = process.env.API_KEY;
+const KEY = process.env.OPENWEATHER_API_KEY;
 
-router.post('/weather', async (req, res) => {
-  const { city, country } = req.body;
+// ---- helpers --------------------------------------------------------------
+function byCityUrl(city, country, path = "weather") {
+  const q = encodeURIComponent(
+    country ? `${city},${country}` : String(city)
+  );
+  return `https://api.openweathermap.org/data/2.5/${path}?q=${q}&appid=${KEY}&units=metric`;
+}
 
-  if (!city || !country) {
-    return res.status(400).json({ error: 'City and country are required' });
-  }
+function byLatLonUrl(lat, lon, path = "weather") {
+  return `https://api.openweathermap.org/data/2.5/${path}?lat=${lat}&lon=${lon}&appid=${KEY}&units=metric`;
+}
 
+function normCountry(code) {
+  return code ? String(code).toLowerCase() : null;
+}
+
+// ---- current weather ------------------------------------------------------
+router.post("/weather", async (req, res) => {
   try {
-    const response = await axios.get(
-      `https://api.openweathermap.org/data/2.5/weather?q=${city},${country}&appid=${API_KEY}&units=metric`
-    );
+    const { city, country, lat, lon } = req.body || {};
 
-    const temp = response.data.main.temp;
-    const condition = response.data.weather[0].description;
+    if ((lat == null || lon == null) && !city) {
+      return res.status(400).json({ error: "city or lat/lon required" });
+    }
 
-    // Save to DB
-    const insertQuery = `
-      INSERT INTO weather_logs (city, country, temp, \`condition\`)
-      VALUES (?, ?, ?, ?)
-    `;
-    db.query(insertQuery, [city, country, temp, condition], (err) => {
-      if (err) {
-        console.error('❌ DB Insert Error:', err);
-        return res.status(500).json({ error: 'Database error' });
-      }
+    const url =
+      lat != null && lon != null
+        ? byLatLonUrl(lat, lon, "weather")
+        : byCityUrl(city, country, "weather");
 
-      console.log('✅ Weather saved:', city, country, temp, condition);
-      res.json({ city, country, temp, condition });
-    });
-  } catch (err) {
-    console.error('❌ Weather API Error:', err);
-    res.status(500).json({ error: 'Failed to fetch weather data' });
+    const r = await fetch(url);
+    const j = await r.json();
+
+    if (!r.ok) {
+      const code = Number(j?.cod) || 500;
+      return res.status(code).json({ error: j?.message || "weather error" });
+    }
+
+    const payload = {
+      city: j.name || city || "",
+      country: normCountry(j.sys?.country),
+      temp: Math.round(j.main?.temp ?? 0),
+      condition: j.weather?.[0]?.description || "",
+      icon: j.weather?.[0]?.icon || null, // <— include icon code
+    };
+
+    res.json(payload);
+  } catch (e) {
+    console.error("Weather API error:", e);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
+// ---- 5-day forecast (normalized, with icons) ------------------------------
+router.post("/forecast", async (req, res) => {
+  try {
+    const { city, country, lat, lon } = req.body || {};
+
+    if ((lat == null || lon == null) && !city) {
+      return res.status(400).json({ error: "city or lat/lon required" });
+    }
+
+    const url =
+      lat != null && lon != null
+        ? byLatLonUrl(lat, lon, "forecast")
+        : byCityUrl(city, country, "forecast");
+
+    const r = await fetch(url);
+    const j = await r.json();
+
+    if (String(j?.cod) !== "200") {
+      const code = Number(j?.cod) || 500;
+      return res.status(code).json({ error: j?.message || "forecast error" });
+    }
+
+    // group 3-hour entries by YYYY-MM-DD, pick 12:00 or mid of the day
+    const buckets = new Map();
+    for (const it of j.list || []) {
+      const date = (it.dt_txt || "").slice(0, 10);
+      if (!date) continue;
+      if (!buckets.has(date)) buckets.set(date, []);
+      buckets.get(date).push(it);
+    }
+
+    const out = [];
+    for (const [date, arr] of buckets) {
+      const pick =
+        arr.find((x) => x.dt_txt.includes("12:00:00")) ||
+        arr[Math.floor(arr.length / 2)];
+      out.push({
+        date,
+        temp: Math.round(pick.main?.temp ?? 0),
+        condition: pick.weather?.[0]?.description || "",
+        icon: pick.weather?.[0]?.icon || null,
+      });
+      if (out.length === 5) break; // only five days
+    }
+
+    res.json({ list: out });
+  } catch (e) {
+    console.error("Forecast API error:", e);
+    res.status(500).json({ error: "server error" });
   }
 });
 

@@ -1,27 +1,37 @@
-const express = require('express');
+// routes/geo.js
+const express = require("express");
+const axios = require("axios");
+require("dotenv").config();
+
 const router = express.Router();
-const db = require('../db'); //  
+const KEY =
+  process.env.OPENWEATHER_API_KEY || process.env.API_KEY; // your .env key
 
-router.post('/geo', (req, res) => {
-  const lat = parseFloat(req.body.lat);
-  const lon = parseFloat(req.body.lon);
-
-  console.log('🛰 Received in backend:', lat, lon); // Debug log
-
-  if (isNaN(lat) || isNaN(lon)) {
-    return res.status(400).json({ error: 'Valid latitude and longitude are required' });
-  }
-
-  const query = 'INSERT INTO geo_locations (lat, lon) VALUES (?, ?)';
-  db.query(query, [lat, lon], (err, result) => {
-    if (err) {
-      console.error('❌ DB insert error:', err);
-      return res.status(500).json({ error: 'Failed to save location to DB' });
+// POST /api/geo/resolve  { lat, lon }
+router.post("/geo/resolve", async (req, res) => {
+  try {
+    const { lat, lon } = req.body || {};
+    if (typeof lat !== "number" || typeof lon !== "number") {
+      return res.status(400).json({ error: "lat and lon are required numbers" });
     }
 
-    console.log('✅ Saved to DB:', result);
-    res.json({ message: 'Coordinates saved to database ✅', lat, lon });
-  });
+    // OpenWeather reverse geocoding
+    const r = await axios.get("https://api.openweathermap.org/geo/1.0/reverse", {
+      params: { lat, lon, limit: 1, appid: KEY },
+    });
+
+    const g = r.data?.[0];
+    if (!g) return res.status(404).json({ error: "location not found" });
+
+    // Prefer stable English display name when available
+    const city = g.local_names?.en || g.name || "";
+    const country = (g.country || "").toLowerCase();
+
+    res.json({ city, country, lat, lon });
+  } catch (err) {
+    console.error("Geo resolve error:", err.response?.data || err.message);
+    res.status(500).json({ error: "failed to resolve location" });
+  }
 });
 
 module.exports = router;

@@ -1,44 +1,25 @@
-// src/components/DropdownWeather.jsx
+// src/App.js
+import React from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import WeatherApp from "./WeatherApp";
+import AuthPage from "./pages/AuthPage"; // <-- path fix
 
-import React, { useState } from 'react';
-import axios from 'axios';
-
-const DropdownWeather = () => {
-  const [city, setCity] = useState('');
-  const [weather, setWeather] = useState(null);
-
-  const handleFetchWeather = async () => {
-    if (!city) return;
-
-    try {
-      const res = await axios.get(
-        `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=8e82668e0cd8c87617247809bf775ef4&units=metric`
-      );
-      setWeather(res.data);
-    } catch (err) {
-      console.error('Weather fetch failed:', err);
-    }
-  };
+export default function App() {
+  const token = localStorage.getItem("token");
 
   return (
-    <div>
-      <input
-        type="text"
-        placeholder="Enter city"
-        value={city}
-        onChange={(e) => setCity(e.target.value)}
-      />
-      <button onClick={handleFetchWeather}>Get Weather</button>
-
-      {weather && (
-        <div>
-          <h4>Weather in {weather.name}</h4>
-          <p>🌡 Temp: {weather.main.temp} °C</p>
-          <p>🌥 Condition: {weather.weather[0].description}</p>
-        </div>
+    <Routes>
+      {!token ? (
+        <>
+          <Route path="/auth" element={<AuthPage />} />
+          <Route path="*" element={<Navigate to="/auth" replace />} />
+        </>
+      ) : (
+        <>
+          <Route path="/" element={<WeatherApp />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </>
       )}
-    </div>
+    </Routes>
   );
-};
-
-export default DropdownWeather;
+}
